@@ -107,7 +107,7 @@ export async function updateCustomer(id: number, x: CustomerInput, actor: string
 }
 
 export async function deleteCustomer(id: number, actor: string) {
-  await batch([["DELETE FROM leads WHERE customer_id = ?", id], ["DELETE FROM customers WHERE id = ?", id]]);
+  await batch([["DELETE FROM leads WHERE customer_id = ?", id], ["DELETE FROM project_rounds WHERE project_id IN (SELECT id FROM projects WHERE customer_id = ?)", id], ["DELETE FROM projects WHERE customer_id = ?", id], ["DELETE FROM customers WHERE id = ?", id]]);
   await audit(actor, "delete", "customer", id);
 }
 
@@ -120,7 +120,9 @@ export async function applyPurchase(customerId: number, date: string, amount: nu
     await run("UPDATE customers SET purchase_count = purchase_count + 1, total_amount = total_amount + ?, first_purchase = ?, last_purchase = ?, updated_at = ? WHERE id = ?", amount, firstP, lastP, nowIso(), customerId);
   } else {
     // ย้อนวันที่ซื้อล่าสุดไม่ได้แน่ชัด: ใช้วันปิดการขายล่าสุดที่เหลืออยู่ ถ้าไม่มีคงค่าเดิม
-    const left = await first<{ d: string | null }>("SELECT MAX(closed_at) AS d FROM leads WHERE customer_id = ? AND status = 'won'", customerId);
+    const left = await first<{ d: string | null }>(`SELECT MAX(d) AS d FROM (
+      SELECT closed_at AS d FROM leads WHERE customer_id = ? AND status = 'won'
+      UNION ALL SELECT r.delivered_at FROM project_rounds r JOIN projects p ON p.id = r.project_id WHERE p.customer_id = ? AND r.status = 'delivered')`, customerId, customerId);
     const count = Math.max(0, c.purchase_count - 1);
     await run("UPDATE customers SET purchase_count = ?, total_amount = MAX(0, total_amount - ?), last_purchase = ?, first_purchase = CASE WHEN ? = 0 THEN '' ELSE first_purchase END, updated_at = ? WHERE id = ?",
       count, amount, count === 0 ? "" : left?.d || c.last_purchase, count, nowIso(), customerId);

@@ -5,11 +5,13 @@ import { baht, channelLabel, CHANNELS, div, num, pct } from "@/lib/labels";
 import { leadsBetween } from "@/lib/leads";
 import { getLineMonth } from "@/lib/line";
 import { periodOf } from "@/lib/period";
+import { buildQueue } from "@/lib/today";
+import { listProjects } from "@/lib/projects";
 import { Bars, Card, Kpi, KpiGrid, MonthPicker, PageHeader, Table } from "@/components/ui";
 
 export default async function Overview({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const p = periodOf((await searchParams).m);
-  const [g, f, fp, line, leads, customers] = await Promise.all([googleAds(p), facebookAds(p), facebookPage(p), getLineMonth(p.month), leadsBetween(p.from, p.to), listCustomers()]);
+  const [g, f, fp, line, leads, customers, queue, projects] = await Promise.all([googleAds(p), facebookAds(p), facebookPage(p), getLineMonth(p.month), leadsBetween(p.from, p.to), listCustomers(), buildQueue(), listProjects()]);
   const spend = g.cost + f.spend;
   const won = leads.filter((l) => l.status === "won");
   const wonAmt = won.reduce((s, l) => s + (l.won_amount ?? 0), 0);
@@ -43,6 +45,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         <Kpi label="อัตราปิดการขาย" value={pct(div(won.length, leads.length))} note={`ซื้อ ${won.length} จาก ${leads.length}`} />
         <Kpi label="ยอดซื้อจาก Lead เดือนนี้" value={baht(wonAmt)} note="จากคำขอราคาที่ปิดการขายได้" />
         <Kpi label="ลูกค้าถึงรอบ / เสี่ยงหาย" value={`${due} / ${risk}`} note="พร้อมส่ง LINE ตาม" />
+        <Kpi label="โปรเจกต์ที่เปิดอยู่" value={String(projects.filter((x) => x.stage !== "done" && x.stage !== "lost").length)} note={`รอบส่งเลยกำหนด ${projects.filter((x) => x.alert === "overdue").length}`} tone={projects.some((x) => x.alert === "overdue") ? "bad" : undefined} />
+        <Kpi label="คิวงานวันนี้" value={String(queue.length)} note={`ด่วน ${queue.filter((x) => x.urgent).length} · ดูที่หน้าคิวงาน`} tone={queue.some((x) => x.urgent) ? "bad" : undefined} />
       </KpiGrid>
 
       <div className="flex flex-wrap items-start gap-4">

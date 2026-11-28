@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getCustomer, STATUS_HELP, STATUS_LABEL, STATUS_TONE, statusOf } from "@/lib/customers";
 import { baht, channelLabel, LEAD_STATUS_LABEL } from "@/lib/labels";
 import { leadsOfCustomer } from "@/lib/leads";
+import { projectsOfCustomer, STAGE_LABEL } from "@/lib/projects";
 import { atLeast } from "@/lib/roles";
 import { requirePage } from "@/lib/session";
 import { thDate } from "@/lib/thdate";
@@ -13,7 +14,7 @@ import { createLeadAction, deleteCustomerAction, updateCustomerAction } from "..
 export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; err?: string }> }) {
   const [{ id }, sp, u] = await Promise.all([params, searchParams, requirePage()]);
   const c = await getCustomer(Number(id)); if (!c) notFound();
-  const leads = await leadsOfCustomer(c.id);
+  const [leads, projects] = await Promise.all([leadsOfCustomer(c.id), projectsOfCustomer(c.id)]);
   const st = statusOf(c, leads.length > 0);
   const edit = atLeast(u.role, "staff");
   return (
@@ -58,6 +59,14 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           <p className="mt-3 text-xs text-muted">เปลี่ยนสถานะเป็น "ซื้อแล้ว" ระบบจะเพิ่มจำนวนครั้ง ยอดซื้อ และวันซื้อล่าสุดของลูกค้าให้เอง</p>
         </Card>
 
+        <Card title={`โปรเจกต์ (${projects.length})`} action={edit ? <Link href={`/projects/new?customer=${c.id}`} className="py-2 text-sm font-semibold text-brand-700 underline">+ โปรเจกต์ใหม่</Link> : undefined}>
+          {projects.length ? (
+            <ul className="divide-y divide-canvas text-sm">{projects.map((p) => (
+              <li key={p.id} className="flex flex-wrap justify-between gap-2 py-2.5"><Link href={`/projects/${p.id}`} className="font-semibold text-brand-700 underline">{p.name}</Link><span><Pill tone={p.stage === "active" ? "blue" : p.stage === "done" ? "green" : "gray"}>{STAGE_LABEL[p.stage]}</Pill>{p.value_est ? <span className="ml-2 tabular-nums">{baht(p.value_est)}</span> : null}</span></li>
+            ))}</ul>
+          ) : <p className="text-sm text-muted">ไม่มีโปรเจกต์ · ใช้กับลูกค้าที่สั่งเป็นรอบ ๆ เช่น ผู้รับเหมา โรงงาน</p>}
+        </Card>
+
         <form action={updateCustomerAction} className="grid gap-4">
           <input type="hidden" name="id" value={c.id} />
           <fieldset disabled={!edit} className="grid gap-4">
@@ -71,7 +80,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           <form action={deleteCustomerAction} className="border-t border-line pt-4">
             <input type="hidden" name="id" value={c.id} />
             <details><summary className="cursor-pointer text-sm font-semibold text-red-700">ลบลูกค้านี้</summary>
-              <p className="my-2 text-sm">ลบลูกค้าและคำขอราคาทั้งหมด {leads.length} รายการ ย้อนกลับไม่ได้</p>
+              <p className="my-2 text-sm">ลบลูกค้า คำขอราคา {leads.length} รายการ และโปรเจกต์ {projects.length} โปรเจกต์ ย้อนกลับไม่ได้</p>
               <button className="h-11 rounded-md bg-[#A8200D] px-4 font-semibold text-white">ยืนยันลบ</button>
             </details>
           </form>

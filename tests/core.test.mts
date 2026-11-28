@@ -7,6 +7,8 @@ import { importCustomersCsv, parseThaiDate } from "../src/lib/customer-import";
 import { planImport, commitImport, deleteBatch, listBatches } from "../src/lib/import/service";
 import { googleAds, facebookAds, facebookPage, pickPeriods } from "../src/lib/ads";
 import { periodOf } from "../src/lib/period";
+import { createProject, addRound, setRoundStatus, listProjects, nextRound, deleteProject, moveProject, updateRound } from "../src/lib/projects";
+import { buildQueue, snooze } from "../src/lib/today";
 
 let pass = 0;
 async function t(name: string, fn: () => Promise<void> | void) { try { await fn(); pass++; console.log("  ✓", name); } catch (e) { console.error("  ✗", name); throw e; } }
@@ -168,6 +170,58 @@ await t("ไฟล์ที่ไม่รู้จัก → ให้เลื
   fresh();
   const p = await planImport({ filename: "x.csv", text: "a,b,c\n1,2,3\n" });
   assert.equal(p.ok, false); if (!p.ok) { assert.equal(p.code, "UNKNOWN_TYPE"); assert.ok(p.choices!.length > 5); }
+});
+
+
+const T = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+const D = (n: number) => new Date(Date.parse(T()) + n * 86400000).toISOString().slice(0, 10);
+
+await t("รอบส่งถัดไป: ใช้วันที่ / ประมาณจากรอบที่ส่งแล้ว", () => {
+  const r = (seq: number, status: string, planned = "", delivered = "") => ({ id: seq, project_id: 1, seq, planned_date: planned, work_item: "", products: "", amount: 100, status, delivered_at: delivered, notes: "" });
+  assert.equal(nextRound([r(1, "delivered", "", "2026-10-01"), r(2, "planned", "2026-10-20")], "2026-10-15")!.daysLeft, 5);
+  const est = nextRound([r(1, "delivered", "", "2026-10-01"), r(2, "delivered", "", "2026-10-15"), r(3, "planned")], "2026-10-20")!;
+  assert.equal(est.date, "2026-10-29"); assert.ok(est.estimated);
+  assert.equal(nextRound([r(1, "delivered", "", "2026-10-01"), r(2, "planned")], "2026-10-20")!.date, "");
+  assert.equal(nextRound([r(1, "delivered", "", "2026-10-01")]), null);
+});
+
+await t("โปรเจกต์: ส่งแล้วนับเป็นยอดซื้อลูกค้า / ยกเลิก / ลบโปรเจกต์คืนยอด", async () => {
+  fresh();
+  const cid = await createCustomer({ name: "ผู้รับเหมา ก" }, "a");
+  const pid = await createProject(cid, { name: "โกดัง", stage: "active", value_est: "1,000,000" }, "a");
+  await addRound(pid, { planned_date: D(-30), amount: "150000", status: "delivered", delivered_at: D(-30) }, "a");
+  await addRound(pid, { planned_date: D(-2), amount: "120000" }, "a");
+  await addRound(pid, { planned_date: D(12), amount: "100000" }, "a");
+  let c = (await getCustomer(cid))!; assert.equal(c.purchase_count, 1); assert.equal(c.total_amount, 150000);
+  let card = (await listProjects())[0];
+  assert.equal(card.alert, "overdue"); assert.equal(card.delivered, 1); assert.equal(card.rounds, 3);
+  const r2 = card.next!.round.id;
+  await setRoundStatus(r2, "delivered", "a");
+  c = (await getCustomer(cid))!; assert.equal(c.purchase_count, 2); assert.equal(c.total_amount, 270000); assert.equal(c.last_purchase, T());
+  card = (await listProjects())[0]; assert.equal(card.alert, null); assert.equal(card.next!.round.seq, 3);
+  await updateRound(r2, { planned_date: D(-2), amount: "120000", status: "planned" }, "a");
+  c = (await getCustomer(cid))!; assert.equal(c.purchase_count, 1); assert.equal(c.last_purchase, D(-30));
+  await deleteProject(pid, "a");
+  c = (await getCustomer(cid))!; assert.equal(c.purchase_count, 0); assert.equal(c.total_amount, 0);
+});
+
+await t("คิวงานวันนี้: รวมงานทุกประเภท + ทำแล้วหายไป", async () => {
+  fresh();
+  const a = await createCustomer({ name: "ลูกค้าใหม่", line_name: "x" }, "a");
+  const l = await createLead(a, { received_at: D(-1), status: "new", product: "เหล็กกล่อง" }, "a");
+  const b = await createCustomer({ name: "ประจำ", first_purchase: D(-56), last_purchase: D(-14), purchase_count: 4 }, "a");
+  const cc = await createCustomer({ name: "ผู้รับเหมา" }, "a");
+  const p1 = await createProject(cc, { name: "หอพัก", stage: "active" }, "a");
+  await addRound(p1, { planned_date: D(2), amount: "5000" }, "a");
+  const p2 = await createProject(cc, { name: "รั้ว", stage: "quoted" }, "a");
+  const q = await buildQueue();
+  const kinds = q.map((x) => x.kind).sort();
+  assert.deepEqual(kinds, ["customer_due", "lead_new", "round_soon"]);
+  assert.equal(q[0].kind, "lead_new"); assert.ok(q[0].urgent, "ค้างข้ามวัน = ด่วน");
+  await snooze("customer_due", b, "a");
+  assert.equal((await buildQueue()).length, 2);
+  await moveProject(p2, "negotiating", "a");
+  assert.equal(l > 0, true);
 });
 
 console.log(`\nผ่าน ${pass} รายการ`);

@@ -22,9 +22,12 @@ export const NAV: NavItem[] = [
   { href: "/facebook-ads", label: "Facebook Ads", group: "การตลาด", icon: "megaphone" },
   { href: "/facebook-page", label: "Facebook Page", group: "การตลาด", icon: "page" },
   { href: "/line-oa", label: "LINE OA", group: "การตลาด", icon: "chat" },
+  { href: "/today", label: "คิวงานวันนี้", group: "ลูกค้า", icon: "check" },
   { href: "/customers", label: "ลูกค้า", group: "ลูกค้า", icon: "users" },
   { href: "/leads", label: "คำขอราคา (Lead)", group: "ลูกค้า", icon: "inbox" },
+  { href: "/projects", label: "โปรเจกต์", group: "ลูกค้า", icon: "board" },
   { href: "/remarketing", label: "การตลาดซ้ำ", group: "ลูกค้า", icon: "send" },
   { href: "/import", label: "นำเข้าข้อมูล", group: "ข้อมูล", icon: "upload", need: "staff" },
   { href: "/settings", label: "ผู้ใช้งาน", group: "ข้อมูล", icon: "gear", need: "admin" },
+  { href: "/manual", label: "คู่มือการใช้งาน", group: "ข้อมูล", icon: "book" },
 ];
