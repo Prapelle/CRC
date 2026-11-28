@@ -1,12 +1,14 @@
 import { googleAds, hasData } from "@/lib/ads";
 import { baht, div, num, pct } from "@/lib/labels";
 import { periodOf } from "@/lib/period";
+import { leadsBetween } from "@/lib/leads";
 import { thDayMonth } from "@/lib/thdate";
 import { Card, Empty, Kpi, KpiGrid, MonthPicker, PageHeader, Pill, Table } from "@/components/ui";
 
 export default async function GoogleAdsPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const p = periodOf((await searchParams).m);
-  const [g, any] = await Promise.all([googleAds(p), hasData(["gads_campaigns", "gads_time_series"])]);
+  const [g, any, leads] = await Promise.all([googleAds(p), hasData(["gads_campaigns", "gads_time_series"]), leadsBetween(p.from, p.to)]);
+  const mine = leads.filter((l) => l.channel === "google_ads"), won = mine.filter((l) => l.status === "won").length;
   const maxCost = Math.max(1, ...g.daily.map((d) => d.cost));
   return (
     <>
@@ -19,6 +21,7 @@ export default async function GoogleAdsPage({ searchParams }: { searchParams: Pr
             <Kpi label="ค่าใช้จ่าย" value={baht(g.cost)} />
             <Kpi label="คลิก" value={num(g.clicks)} />
             <Kpi label="ค่าเฉลี่ยต่อคลิก" value={baht(div(g.cost, g.clicks))} />
+            <Kpi label="Lead จาก Google Ads" value={num(mine.length)} note={`ต่อ Lead ${baht(div(g.cost, mine.length))} · ซื้อ ${won}`} />
             <Kpi label="การแสดงผล" value={num(g.impressions)} note={g.impressions === null ? "ต้องนำเข้า Time series" : `CTR ${pct(div(g.clicks, g.impressions ?? 0))}`} />
           </KpiGrid>
           <div className="grid gap-4">

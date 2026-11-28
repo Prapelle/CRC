@@ -19,7 +19,7 @@ function Rows({ list, edit, showAge }: { list: LeadRow[]; edit: boolean; showAge
         const age = daysBetween(l.received_at, today);
         return (
           <tr key={l.id}>
-            <td className="whitespace-nowrap">{thDate(l.received_at)}{showAge && <div className={`text-xs ${age >= 1 && l.status !== "won" ? "font-semibold text-red-700" : "text-muted"}`}>{age === 0 ? "วันนี้" : `${age} วันก่อน`}</div>}</td>
+            <td className="whitespace-nowrap">{thDate(l.received_at)}{showAge && <div className={`text-xs ${age >= 1 && ["new", "replied", "quoted"].includes(l.status) ? "font-semibold text-red-700" : "text-muted"}`}>{age === 0 ? "วันนี้" : `${age} วันก่อน`}</div>}</td>
             <td><Link href={`/customers/${l.customer_id}`} className="font-semibold text-brand-700 underline">{l.customer_name}</Link><div className="text-xs text-muted">{[l.customer_type, l.line_name ? "มี LINE" : ""].filter(Boolean).join(" · ")}</div></td>
             <td>{channelLabel(l.channel)}</td><td>{l.product || "-"}</td>
             <td className="text-right tabular-nums">{baht(l.status === "won" ? l.won_amount : l.quote_amount)}</td>

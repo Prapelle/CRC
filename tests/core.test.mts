@@ -224,4 +224,14 @@ await t("คิวงานวันนี้: รวมงานทุกปร
   assert.equal(l > 0, true);
 });
 
+await t("ยกเลิกการซื้อครั้งแรก → วันซื้อครั้งแรกเลื่อนตาม", async () => {
+  fresh();
+  const id = await createCustomer({ name: "x" }, "a");
+  const a = await createLead(id, { received_at: "2026-09-01", status: "won", won_amount: "100", closed_at: "2026-09-01" }, "a");
+  await createLead(id, { received_at: "2026-10-01", status: "won", won_amount: "200", closed_at: "2026-10-01" }, "a");
+  await deleteLead(a, "a");
+  const c = (await getCustomer(id))!;
+  assert.equal(c.first_purchase, "2026-10-01"); assert.equal(c.last_purchase, "2026-10-01"); assert.equal(c.purchase_count, 1); assert.equal(c.total_amount, 200);
+});
+
 console.log(`\nผ่าน ${pass} รายการ`);

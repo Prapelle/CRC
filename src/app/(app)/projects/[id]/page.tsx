@@ -6,6 +6,7 @@ import { atLeast } from "@/lib/roles";
 import { requirePage } from "@/lib/session";
 import { thDate } from "@/lib/thdate";
 import { ProjectFields } from "@/components/ProjectFields";
+import { CopyButton } from "@/components/CopyButton";
 import { btn, Card, Flash, input, Kpi, KpiGrid, labelCls, PageHeader, Pill, Table } from "@/components/ui";
 import { addRoundAction, deleteProjectAction, deleteRoundAction, roundStatusAction, updateProjectAction, updateRoundAction } from "../actions";
 
@@ -38,6 +39,13 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       </PageHeader>
       <Flash ok={sp.ok} err={sp.err} />
       <p className="mb-4 text-sm">ลูกค้า <Link href={`/customers/${p.customer_id}`} className="font-semibold text-brand-700 underline">{p.customer_name}</Link>{p.customer_type && ` · ${p.customer_type}`}{p.phone && ` · ${p.phone}`} · LINE {p.line_name || "ยังไม่มี"}</p>
+      {p.next && p.stage === "active" && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white px-4 py-3 text-sm">
+          <span>ถามลูกค้ายืนยันรอบ {p.next.round.seq}:</span>
+          <CopyButton text={`สวัสดีครับ คุณ${p.customer_name} รอบส่ง${p.next.round.work_item ? ` ${p.next.round.work_item}` : ""} ของ ${p.name}${p.next.date ? ` กำหนดไว้วันที่ ${thDate(p.next.date)}` : ""}${p.next.round.products ? ` (${p.next.round.products})` : ""} ยืนยันรายการและวันส่งได้เลยครับ`} />
+          <span className="text-muted">แล้ววางในแชท LINE ของลูกค้า{p.line_name ? ` (${p.line_name})` : ""}</span>
+        </div>
+      )}
       <KpiGrid>
         <Kpi label="ความคืบหน้า" value={`${p.delivered} / ${p.rounds} รอบ`} />
         <Kpi label="ส่งแล้ว (ยอดซื้อ)" value={baht(p.deliveredAmount)} note={p.value_est ? `${pct(div(p.deliveredAmount, p.value_est))} ของมูลค่าโปรเจกต์` : undefined} />

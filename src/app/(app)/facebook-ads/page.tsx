@@ -1,11 +1,13 @@
 import { facebookAds, hasData } from "@/lib/ads";
 import { baht, div, num } from "@/lib/labels";
 import { periodOf } from "@/lib/period";
+import { leadsBetween } from "@/lib/leads";
 import { Card, Empty, Kpi, KpiGrid, MonthPicker, PageHeader, Table } from "@/components/ui";
 
 export default async function FacebookAdsPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const p = periodOf((await searchParams).m);
-  const [f, any] = await Promise.all([facebookAds(p), hasData(["fb_ads"])]);
+  const [f, any, leads] = await Promise.all([facebookAds(p), hasData(["fb_ads"]), leadsBetween(p.from, p.to)]);
+  const mine = leads.filter((l) => l.channel === "facebook_ads"), won = mine.filter((l) => l.status === "won").length;
   return (
     <>
       <PageHeader title="Facebook Ads" sub={`จากไฟล์ส่งออกของ Ads Manager · ${p.label}`}><MonthPicker month={p.month} /></PageHeader>
@@ -18,6 +20,7 @@ export default async function FacebookAdsPage({ searchParams }: { searchParams: 
             <Kpi label="เข้าถึง" value={num(f.reach)} note="รวมของแต่ละโฆษณา (คนเดียวกันอาจถูกนับซ้ำ)" />
             <Kpi label="การแสดงผล" value={num(f.impressions)} />
             <Kpi label="คลิก" value={num(f.clicks)} note={`ต่อคลิก ${baht(div(f.spend, f.clicks))}`} />
+            <Kpi label="Lead จาก Facebook Ads" value={num(mine.length)} note={`ต่อ Lead ${baht(div(f.spend, mine.length))} · ซื้อ ${won}`} />
             <Kpi label="ผลลัพธ์" value={num(f.results)} note={`ต่อผลลัพธ์ ${baht(div(f.spend, f.results))}`} />
           </KpiGrid>
           <Card title="แคมเปญ">

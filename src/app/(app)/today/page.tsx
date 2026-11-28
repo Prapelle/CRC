@@ -6,6 +6,7 @@ import { thDate } from "@/lib/thdate";
 import { todayBkk } from "@/lib/db";
 import { btnGhost, Empty, PageHeader } from "@/components/ui";
 import { queueAction } from "./actions";
+import { CopyButton } from "@/components/CopyButton";
 
 const sm = "inline-flex h-11 items-center rounded-md px-4 text-sm font-semibold";
 
@@ -64,6 +65,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 <div className="text-sm text-muted">{x.detail}</div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {x.message && <CopyButton text={x.message} />}
                 <Link href={x.href} className={`${sm} border border-line bg-white hover:bg-canvas`}>{x.linkLabel}</Link>
                 {edit && <Actions x={x} />}
               </div>

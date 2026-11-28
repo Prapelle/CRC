@@ -2,12 +2,14 @@ import { all, audit, nowIso, run, todayBkk } from "./db";
 import { listCustomers } from "./customers";
 import { channelLabel } from "./labels";
 import { daysBetween } from "./period";
+import { thDate } from "./thdate";
 import { listProjects, DUE_SOON_DAYS, STALE_DAYS } from "./projects";
 
 export type Kind = "lead_new" | "lead_silent" | "round_overdue" | "round_soon" | "project_stale" | "customer_due";
 export type QueueItem = {
   key: string; kind: Kind; refId: number; urgent: boolean; tag: string; title: string; detail: string;
   href: string; linkLabel: string; staff: string; roundId?: number; roundStatus?: string; leadId?: number;
+  /** ข้อความสำเร็จรูปสำหรับคัดลอกไปส่งใน LINE */ message?: string;
 };
 export const KIND_ORDER: Kind[] = ["round_overdue", "lead_new", "round_soon", "lead_silent", "project_stale", "customer_due"];
 export const KIND_LABEL: Record<Kind, string> = {
@@ -23,8 +25,8 @@ const ago = (d: number) => (d <= 0 ? "วันนี้" : `${d} วันก�
 
 export async function buildQueue(today = todayBkk()): Promise<QueueItem[]> {
   const [leads, projects, customers, snoozed] = await Promise.all([
-    all<{ id: number; customer_id: number; received_at: string; channel: string; product: string; quote_amount: number | null; status: string; staff: string; updated_at: string; customer_name: string }>(
-      `SELECT l.*, c.name AS customer_name FROM leads l JOIN customers c ON c.id = l.customer_id WHERE l.status IN ('new', 'replied', 'quoted') ORDER BY l.received_at`),
+    all<{ id: number; customer_id: number; received_at: string; channel: string; product: string; quote_amount: number | null; status: string; staff: string; updated_at: string; customer_name: string; line_name: string }>(
+      `SELECT l.*, c.name AS customer_name, c.line_name FROM leads l JOIN customers c ON c.id = l.customer_id WHERE l.status IN ('new', 'replied', 'quoted') ORDER BY l.received_at`),
     listProjects(), listCustomers(),
     all<{ kind: string; ref_id: number }>("SELECT kind, ref_id FROM followups WHERE snooze_until > ?", today),
   ]);
@@ -42,7 +44,8 @@ export async function buildQueue(today = todayBkk()): Promise<QueueItem[]> {
       const silent = daysBetween(l.updated_at.slice(0, 10), today);
       if (silent >= LEAD_SILENT_DAYS)
         add({ key: `lead_silent:${l.id}`, kind: "lead_silent", refId: l.id, leadId: l.id, urgent: false, tag: `${KIND_LABEL.lead_silent} ${silent} วัน`, title: `${l.customer_name}${what ? ` · ${what}` : ""}`,
-          detail: `ขอราคาเมื่อ ${ago(age)} · สถานะ ${l.status === "quoted" ? "เสนอราคาแล้ว" : "ตอบแล้ว"}`, href: `/leads/${l.id}?return=/today`, linkLabel: "อัปเดตสถานะ", staff: l.staff });
+          detail: `ขอราคาเมื่อ ${ago(age)} · สถานะ ${l.status === "quoted" ? "เสนอราคาแล้ว" : "ตอบแล้ว"}${l.line_name ? ` · LINE ${l.line_name}` : ""}`, href: `/leads/${l.id}?return=/today`, linkLabel: "อัปเดตสถานะ", staff: l.staff,
+          message: `สวัสดีครับ คุณ${l.customer_name} ราคา${l.product ? ` ${l.product}` : ""} ที่ส่งให้ไป ยังสนใจอยู่ไหมครับ ถ้าต้องการปรับรายการหรือจำนวน แจ้งได้เลยครับ` });
     }
   }
 
@@ -55,10 +58,12 @@ export async function buildQueue(today = todayBkk()): Promise<QueueItem[]> {
       const amt = n.round.amount ? ` · ฿${Math.round(n.round.amount).toLocaleString("en-US")}` : "";
       if (n.daysLeft < 0)
         add({ key: `round_overdue:${n.round.id}`, kind: "round_overdue", refId: n.round.id, roundId: n.round.id, roundStatus: n.round.status, urgent: true, tag: `${KIND_LABEL.round_overdue} ${-n.daysLeft} วัน`,
-          title: `${p.name} · รอบ ${n.round.seq}`, detail: `${p.customer_name}${work ? ` · ${work}` : ""}${amt}${n.estimated ? " · วันที่ประมาณจากรอบก่อน" : ""}`, href: `/projects/${p.id}`, linkLabel: "ดูโปรเจกต์", staff: p.staff });
+          title: `${p.name} · รอบ ${n.round.seq}`, detail: `${p.customer_name}${work ? ` · ${work}` : ""}${amt}${n.estimated ? " · วันที่ประมาณจากรอบก่อน" : ""}`, href: `/projects/${p.id}`, linkLabel: "ดูโปรเจกต์", staff: p.staff,
+          message: `สวัสดีครับ คุณ${p.customer_name} งาน${n.round.work_item ? ` ${n.round.work_item}` : ""} ของ ${p.name} ถึงรอบสั่งเหล็กแล้ว ต้องการให้จัดส่งวันไหนดีครับ`});
       else if (n.daysLeft <= DUE_SOON_DAYS && n.round.status === "planned")
         add({ key: `round_soon:${n.round.id}`, kind: "round_soon", refId: n.round.id, roundId: n.round.id, roundStatus: n.round.status, urgent: false, tag: n.daysLeft === 0 ? "รอบส่งวันนี้" : `รอบส่งอีก ${n.daysLeft} วัน`,
-          title: `${p.name} · รอบ ${n.round.seq}`, detail: `${p.customer_name}${work ? ` · ${work}` : ""}${amt} · ถามลูกค้ายืนยันรอบ`, href: `/projects/${p.id}`, linkLabel: "ดูโปรเจกต์", staff: p.staff });
+          title: `${p.name} · รอบ ${n.round.seq}`, detail: `${p.customer_name}${work ? ` · ${work}` : ""}${amt} · ถามลูกค้ายืนยันรอบ`, href: `/projects/${p.id}`, linkLabel: "ดูโปรเจกต์", staff: p.staff,
+          message: `สวัสดีครับ คุณ${p.customer_name} รอบส่ง${n.round.work_item ? ` ${n.round.work_item}` : ""} ของ ${p.name} กำหนดไว้วันที่ ${thDate(n.date)}${n.round.products ? ` (${n.round.products})` : ""} ยืนยันรายการและวันส่งได้เลยครับ` });
     }
     if (p.alert === "stale")
       add({ key: `project_stale:${p.id}`, kind: "project_stale", refId: p.id, urgent: false, tag: `${KIND_LABEL.project_stale} ${p.staleDays} วัน`, title: p.name,
@@ -68,8 +73,9 @@ export async function buildQueue(today = todayBkk()): Promise<QueueItem[]> {
   for (const c of customers) {
     if (c.status !== "due" || activeCustomers.has(c.id)) continue; // ลูกค้าที่มีโปรเจกต์กำลังส่ง ตามจากรอบส่งแทน
     add({ key: `customer_due:${c.id}`, kind: "customer_due", refId: c.id, urgent: false, tag: KIND_LABEL.customer_due, title: `${c.name}${c.customer_type ? ` (${c.customer_type})` : ""}`,
-      detail: `ปกติซื้อทุก ${c.cycle} วัน · ซื้อล่าสุด ${c.since} วันก่อน${c.main_product ? ` · ${c.main_product}` : ""}${c.line_name ? " · มี LINE" : " · ไม่มี LINE โทรหา " + (c.phone || "-")}`,
-      href: `/customers/${c.id}`, linkLabel: "ดูลูกค้า", staff: c.staff });
+      detail: `ปกติซื้อทุก ${c.cycle} วัน · ซื้อล่าสุด ${c.since} วันก่อน${c.main_product ? ` · ${c.main_product}` : ""}${c.line_name ? ` · LINE ${c.line_name}` : " · ไม่มี LINE โทรหา " + (c.phone || "-")}`,
+      href: `/customers/${c.id}`, linkLabel: "ดูลูกค้า", staff: c.staff,
+      message: `สวัสดีครับ คุณ${c.name} ถึงรอบสั่ง${c.main_product ? ` ${c.main_product}` : "เหล็ก"}แล้วหรือยังครับ แจ้งรายการทาง LINE นี้ได้เลย เดี๋ยวเช็กราคาและสต็อกให้ครับ` });
   }
 
   return items.sort((a, b) => Number(b.urgent) - Number(a.urgent) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));

@@ -1,12 +1,14 @@
 import { facebookPage, hasData } from "@/lib/ads";
 import { num } from "@/lib/labels";
 import { periodOf } from "@/lib/period";
+import { leadsBetween } from "@/lib/leads";
 import { thDate } from "@/lib/thdate";
 import { Card, Empty, Kpi, KpiGrid, MonthPicker, PageHeader, Table } from "@/components/ui";
 
 export default async function FacebookPagePage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const p = periodOf((await searchParams).m);
-  const [f, any] = await Promise.all([facebookPage(p), hasData(["fb_page", "fb_page_viewers", "fb_page_link_clicks"])]);
+  const [f, any, leads] = await Promise.all([facebookPage(p), hasData(["fb_page", "fb_page_viewers", "fb_page_link_clicks"]), leadsBetween(p.from, p.to)]);
+  const mine = leads.filter((l) => l.channel === "facebook_page");
   const empty = !f.posts.length && f.pageViewers === null && f.pageLinkClicks === null;
   return (
     <>
@@ -19,6 +21,7 @@ export default async function FacebookPagePage({ searchParams }: { searchParams:
             <Kpi label="โพสต์ที่มีสถิติ" value={num(f.posts.length)} />
             <Kpi label="การดู" value={num(f.views)} />
             <Kpi label="มีส่วนร่วม" value={num(f.engagement)} note="ถูกใจ + ความคิดเห็น + แชร์" />
+            <Kpi label="Lead จาก Facebook Page" value={num(mine.length)} note={`ซื้อ ${mine.filter((l) => l.status === "won").length}`} />
             <Kpi label="คลิกลิงก์" value={num(f.linkClicks || f.pageLinkClicks)} note="รวมลิงก์แอด LINE ในโพสต์" />
             {f.pageViewers !== null && <Kpi label="ผู้ชมเพจ" value={num(f.pageViewers)} note="รวมรายวัน (คนเดียวกันอาจถูกนับซ้ำ)" />}
           </KpiGrid>

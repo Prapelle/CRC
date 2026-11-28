@@ -119,13 +119,15 @@ export async function applyPurchase(customerId: number, date: string, amount: nu
     const lastP = !c.last_purchase || date > c.last_purchase ? date : c.last_purchase;
     await run("UPDATE customers SET purchase_count = purchase_count + 1, total_amount = total_amount + ?, first_purchase = ?, last_purchase = ?, updated_at = ? WHERE id = ?", amount, firstP, lastP, nowIso(), customerId);
   } else {
-    // ย้อนวันที่ซื้อล่าสุดไม่ได้แน่ชัด: ใช้วันปิดการขายล่าสุดที่เหลืออยู่ ถ้าไม่มีคงค่าเดิม
-    const left = await first<{ d: string | null }>(`SELECT MAX(d) AS d FROM (
+    // ย้อนวันซื้อ: ใช้ประวัติที่เหลือในระบบ (คำขอราคาที่ซื้อแล้ว + รอบส่งที่ส่งแล้ว) · ไม่มีเหลือ = คงค่าเดิม (อาจมาจากประวัติที่นำเข้า)
+    const left = await first<{ hi: string | null; lo: string | null }>(`SELECT MAX(d) AS hi, MIN(d) AS lo FROM (
       SELECT closed_at AS d FROM leads WHERE customer_id = ? AND status = 'won'
       UNION ALL SELECT r.delivered_at FROM project_rounds r JOIN projects p ON p.id = r.project_id WHERE p.customer_id = ? AND r.status = 'delivered')`, customerId, customerId);
     const count = Math.max(0, c.purchase_count - 1);
-    await run("UPDATE customers SET purchase_count = ?, total_amount = MAX(0, total_amount - ?), last_purchase = ?, first_purchase = CASE WHEN ? = 0 THEN '' ELSE first_purchase END, updated_at = ? WHERE id = ?",
-      count, amount, count === 0 ? "" : left?.d || c.last_purchase, count, nowIso(), customerId);
+    const lastP = count === 0 ? "" : date === c.last_purchase ? left?.hi || c.last_purchase : c.last_purchase;
+    const firstP = count === 0 ? "" : date === c.first_purchase ? left?.lo || c.first_purchase : c.first_purchase;
+    await run("UPDATE customers SET purchase_count = ?, total_amount = MAX(0, total_amount - ?), last_purchase = ?, first_purchase = ?, updated_at = ? WHERE id = ?",
+      count, amount, lastP, firstP, nowIso(), customerId);
   }
 }
 

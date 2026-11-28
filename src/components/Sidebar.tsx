@@ -1,10 +1,13 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef, type ReactNode } from "react";
 import { NAV, atLeast, ROLE_LABEL, type Role } from "@/lib/roles";
 
-export function Sidebar({ role, email }: { role: Role; email: string }) {
+export function Sidebar({ role, email, signOut }: { role: Role; email: string; signOut: ReactNode }) {
   const path = usePathname();
+  const mobile = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { if (mobile.current) mobile.current.open = false; }, [path]); // ปิดเมนูมือถือเมื่อเปลี่ยนหน้า
   const items = NAV.filter((n) => !n.need || atLeast(role, n.need));
   const groups = [...new Set(items.map((n) => n.group))];
   const active = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
@@ -31,16 +34,16 @@ export function Sidebar({ role, email }: { role: Role; email: string }) {
           <img src="/logo.png" alt="CRC เจริญไชย สตีล" className="h-12 w-auto md:h-auto md:w-36" />
           <span className="mt-1 hidden text-xs font-semibold tracking-wide text-muted md:block">Marketing Dashboard</span>
         </Link>
-        <details className="md:hidden">
+        <details ref={mobile} className="md:hidden">
           <summary className="flex h-11 cursor-pointer list-none items-center rounded-md border border-line px-4 font-semibold">เมนู</summary>
-          <div className="absolute left-0 right-0 z-20 mt-2 border-b border-line bg-white p-4 shadow-lg">{menu}</div>
+          <div className="absolute left-0 right-0 z-20 mt-2 border-b border-line bg-white p-4 shadow-lg">{menu}<div className="mt-3 border-t border-line pt-3 text-xs text-muted">{email}{signOut}</div></div>
         </details>
       </div>
       <div className="hidden p-3 md:block">{menu}</div>
       <div className="hidden border-t border-line p-4 text-xs text-muted md:block">
         <div className="truncate" title={email}>{email}</div>
         <div>{ROLE_LABEL[role]}</div>
-        <a href="/api/auth/signout" className="mt-2 inline-block py-1 font-medium text-brand-700 underline">ออกจากระบบ</a>
+        {signOut}
       </div>
     </aside>
   );

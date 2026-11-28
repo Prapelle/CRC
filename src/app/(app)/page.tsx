@@ -7,14 +7,15 @@ import { getLineMonth } from "@/lib/line";
 import { periodOf } from "@/lib/period";
 import { buildQueue } from "@/lib/today";
 import { listProjects } from "@/lib/projects";
+import { purchasesBetween } from "@/lib/summary";
 import { Bars, Card, Kpi, KpiGrid, MonthPicker, PageHeader, Table } from "@/components/ui";
 
 export default async function Overview({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const p = periodOf((await searchParams).m);
   const [g, f, fp, line, leads, customers, queue, projects] = await Promise.all([googleAds(p), facebookAds(p), facebookPage(p), getLineMonth(p.month), leadsBetween(p.from, p.to), listCustomers(), buildQueue(), listProjects()]);
+  const buy = await purchasesBetween(p.from, p.to);
   const spend = g.cost + f.spend;
   const won = leads.filter((l) => l.status === "won");
-  const wonAmt = won.reduce((s, l) => s + (l.won_amount ?? 0), 0);
   const newFriends = line?.new_friends ?? null;
   const due = customers.filter((c) => c.status === "due").length, risk = customers.filter((c) => c.status === "risk").length;
   const clicks = g.clicks + f.clicks + fp.linkClicks;
@@ -32,7 +33,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     { label: "คลิกจากโฆษณาและเพจ", value: clicks },
     { label: "เพื่อน LINE ใหม่", value: newFriends ?? 0 },
     { label: "ขอราคา (Lead)", value: leads.length },
-    { label: "ซื้อ", value: won.length },
+    { label: "ซื้อ (จาก Lead เดือนนี้)", value: won.length },
   ];
 
   return (
@@ -43,7 +44,9 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         <Kpi label="เพื่อน LINE ใหม่" value={num(newFriends)} note={newFriends === null ? "ยังไม่ได้กรอกตัวเลข LINE เดือนนี้" : `ต้นทุนต่อเพื่อน ${baht(div(spend, newFriends ?? 0))}`} />
         <Kpi label="ขอราคา (Lead)" value={num(leads.length)} note={`ต้นทุนต่อ Lead ${baht(div(spend, leads.length))}`} />
         <Kpi label="อัตราปิดการขาย" value={pct(div(won.length, leads.length))} note={`ซื้อ ${won.length} จาก ${leads.length}`} />
-        <Kpi label="ยอดซื้อจาก Lead เดือนนี้" value={baht(wonAmt)} note="จากคำขอราคาที่ปิดการขายได้" />
+        <Kpi label="ยอดซื้อที่บันทึกเดือนนี้" value={baht(buy.total)} note={`คำขอราคา ${baht(buy.fromLeads)} · โปรเจกต์ ${baht(buy.fromRounds)}`} />
+        <Kpi label="ยอดจากลูกค้าที่มี LINE" value={baht(buy.fromLine)} note={`${pct(div(buy.fromLine, buy.total))} ของยอดซื้อ`} />
+        <Kpi label="ลูกค้าซื้อซ้ำ" value={pct(div(buy.repeatBuyers, buy.buyers))} note={`${buy.repeatBuyers} จาก ${buy.buyers} รายที่ซื้อเดือนนี้ เคยซื้อมาก่อน`} />
         <Kpi label="ลูกค้าถึงรอบ / เสี่ยงหาย" value={`${due} / ${risk}`} note="พร้อมส่ง LINE ตาม" />
         <Kpi label="โปรเจกต์ที่เปิดอยู่" value={String(projects.filter((x) => x.stage !== "done" && x.stage !== "lost").length)} note={`รอบส่งเลยกำหนด ${projects.filter((x) => x.alert === "overdue").length}`} tone={projects.some((x) => x.alert === "overdue") ? "bad" : undefined} />
         <Kpi label="คิวงานวันนี้" value={String(queue.length)} note={`ด่วน ${queue.filter((x) => x.urgent).length} · ดูที่หน้าคิวงาน`} tone={queue.some((x) => x.urgent) ? "bad" : undefined} />

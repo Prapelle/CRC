@@ -1,4 +1,5 @@
 import { broadcastsBetween, getLineMonth, lineMonths } from "@/lib/line";
+import { first } from "@/lib/db";
 import { div, num, pct } from "@/lib/labels";
 import { periodOf, prevMonth } from "@/lib/period";
 import { atLeast } from "@/lib/roles";
@@ -17,6 +18,7 @@ const FIELDS: [string, string, string?][] = [
 export default async function LineOaPage({ searchParams }: { searchParams: Promise<{ m?: string; ok?: string; err?: string }> }) {
   const sp = await searchParams; const u = await requirePage(); const p = periodOf(sp.m);
   const [cur, prev, hist, bcs] = await Promise.all([getLineMonth(p.month), getLineMonth(prevMonth(p.month)), lineMonths(12), broadcastsBetween(p.from, p.to)]);
+  const linked = await first<{ n: number; withLine: number }>("SELECT COUNT(*) AS n, SUM(CASE WHEN line_name <> '' THEN 1 ELSE 0 END) AS withLine FROM customers");
   const edit = atLeast(u.role, "staff");
   const sources = cur ? [["Google Ads", cur.new_google], ["Facebook Ads", cur.new_fb_ads], ["Facebook Page", cur.new_fb_page], ["หน้าร้าน / QR", cur.new_store], ["อื่น ๆ", cur.new_other]].filter(([, v]) => v !== null).map(([label, value]) => ({ label: String(label), value: Number(value) })) : [];
   const growth = cur?.friends_total != null && prev?.friends_total != null ? cur.friends_total - prev.friends_total : null;
@@ -28,6 +30,7 @@ export default async function LineOaPage({ searchParams }: { searchParams: Promi
         <Kpi label="เพื่อนทั้งหมด" value={num(cur?.friends_total)} note={growth === null ? "ไม่รวมที่บล็อก" : `${growth >= 0 ? "+" : ""}${num(growth)} จากเดือนก่อน`} />
         <Kpi label="เพื่อนใหม่" value={num(cur?.new_friends)} />
         <Kpi label="บล็อก" value={num(cur?.blocked)} note={cur?.new_friends ? `${pct(div(cur.blocked ?? 0, cur.new_friends))} ของเพื่อนใหม่` : undefined} />
+        <Kpi label="ลูกค้าที่มี LINE" value={num(linked?.withLine ?? 0)} note={`${pct(div(Number(linked?.withLine ?? 0), Number(linked?.n ?? 0)))} ของลูกค้าในระบบ · ส่งการตลาดซ้ำถึงได้`} />
         <Kpi label="Broadcast เดือนนี้" value={String(bcs.length)} note={bcs.length ? `เปิดอ่านเฉลี่ย ${pct(div(bcs.reduce((s, b) => s + (b.opens ?? 0), 0), bcs.reduce((s, b) => s + (b.sent ?? 0), 0)))}` : undefined} />
       </KpiGrid>
 

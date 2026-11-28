@@ -67,8 +67,8 @@ export async function quickLeadStatusAction(f: FormData) {
   const u = await requireAction("staff");
   const { getLead } = await import("@/lib/leads");
   const id = Number(f.get("id")); const old = await getLead(id);
-  if (!old) return;
   const status = String(f.get("status") ?? "");
+  if (!old || old.status === status) return;
   await updateLead(id, { ...old, quote_amount: old.quote_amount, won_amount: status === "won" ? old.won_amount ?? old.quote_amount : old.won_amount, status, closed_at: status === "won" || status === "lost" ? "" : old.closed_at } as unknown as LeadInput, u.email);
   revalidatePath("/", "layout");
 }
