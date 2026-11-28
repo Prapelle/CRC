@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "crc-marketing-dashboard",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-10-15",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // บันทึก log / error ของเว็บจริง (Cloudflare Dashboard → Workers → crc-marketing-dashboard → Logs)
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  // ฐานข้อมูลหลัก Cloudflare D1 ชื่อ crc-db — ตารางสร้างให้อัตโนมัติตอนเปิดเว็บครั้งแรก (ไม่ต้องรันคำสั่งเอง)
+  // ใส่ Database ID จริงจาก Cloudflare Dashboard → Storage & Databases → D1 → crc-db
+  "d1_databases": [{ "binding": "DB", "database_name": "crc-db", "database_id": "5ce6abdb-5807-45de-8af7-aced54bde3be" }],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // ค่าที่ไม่ลับใส่ตรงนี้ · ค่าลับ (AUTH_SECRET, AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET) ตั้งใน Cloudflare → Settings → Variables and Secrets
+  "vars": {
+    "AUTH_TRUST_HOST": "true"
+  }
+}
