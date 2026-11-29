@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
+import { App, Badge, Button, Card, Dropdown, Flex, Progress, Tag, Typography } from "antd";
+import { HolderOutlined, SwapOutlined } from "@ant-design/icons";
 import { moveProjectAction } from "@/app/(app)/projects/actions";
 
 export type BoardCard = {
@@ -11,13 +13,14 @@ export type BoardCard = {
 };
 const baht = (n: number | null) => (n === null ? "-" : "฿" + Math.round(n).toLocaleString("en-US"));
 const thd = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso); return m ? `${+m[3]} ${["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."][+m[2] - 1]}` : iso; };
+const STAGE_COLOR: Record<string, string> = { info: "#8C95A1", quoted: "#1EA7E1", negotiating: "#C98A00", active: "#0A72AD", done: "#1E8E4E", lost: "#B42318" };
 
-function Badge({ c }: { c: BoardCard }) {
-  if (c.alert === "overdue") return <span className="self-start rounded bg-[#A8200D] px-2 py-0.5 text-xs font-semibold text-white">เลยกำหนด {-c.next!.daysLeft} วัน ยังไม่สั่ง</span>;
-  if (c.alert === "soon") return <span className="self-start rounded bg-[#FDE9B8] px-2 py-0.5 text-xs font-semibold text-[#5C3D00]">{c.next!.daysLeft === 0 ? "รอบถัดไปวันนี้" : `รอบถัดไปอีก ${c.next!.daysLeft} วัน`}</span>;
-  if (c.alert === "stale") return <span className="self-start rounded bg-[#FDE9B8] px-2 py-0.5 text-xs font-semibold text-[#5C3D00]">เงียบ {c.staleDays} วัน ควรตาม</span>;
-  if (c.stage === "done") return <span className="self-start rounded bg-[#D5F0E0] px-2 py-0.5 text-xs font-semibold text-[#0B5A32]">จบโปรเจกต์</span>;
-  if (c.stage === "lost") return <span className="self-start rounded bg-canvas px-2 py-0.5 text-xs font-semibold text-[#3B4654]">ไม่ได้งาน{c.lostReason ? `: ${c.lostReason}` : ""}</span>;
+function Alert({ c }: { c: BoardCard }) {
+  if (c.alert === "overdue") return <Tag color="red" variant="solid">เลยกำหนด {-c.next!.daysLeft} วัน ยังไม่สั่ง</Tag>;
+  if (c.alert === "soon") return <Tag color="gold">{c.next!.daysLeft === 0 ? "รอบถัดไปวันนี้" : `รอบถัดไปอีก ${c.next!.daysLeft} วัน`}</Tag>;
+  if (c.alert === "stale") return <Tag color="gold">เงียบ {c.staleDays} วัน ควรตาม</Tag>;
+  if (c.stage === "done") return <Tag color="green">จบโปรเจกต์</Tag>;
+  if (c.stage === "lost") return <Tag>ไม่ได้งาน{c.lostReason ? `: ${c.lostReason}` : ""}</Tag>;
   return null;
 }
 
@@ -26,55 +29,66 @@ export function ProjectBoard({ stages, cards: initial, canEdit }: { stages: [str
   useEffect(() => setCards(initial), [initial]);
   const [drag, setDrag] = useState<number | null>(null);
   const [over, setOver] = useState<string | null>(null);
-  const [err, setErr] = useState("");
   const [, start] = useTransition();
   const router = useRouter();
+  const { message } = App.useApp();
   const order = (c: BoardCard) => (c.alert === "overdue" ? 0 : c.alert === "soon" ? 1 : c.alert === "stale" ? 2 : 3);
+  const label = Object.fromEntries(stages);
 
-  function drop(stage: string) {
-    const id = drag; setDrag(null); setOver(null);
-    if (id === null || !canEdit) return;
-    const c = cards.find((x) => x.id === id); if (!c || c.stage === stage) return;
+  function move(id: number, stage: string) {
+    const c = cards.find((x) => x.id === id); if (!c || c.stage === stage || !canEdit) return;
     const prev = cards;
     setCards(cards.map((x) => (x.id === id ? { ...x, stage, alert: null } : x)));
     start(async () => {
-      try { await moveProjectAction(id, stage); router.refresh(); setErr(""); }
-      catch { setCards(prev); setErr("ย้ายไม่สำเร็จ ลองใหม่อีกครั้ง"); }
+      try { await moveProjectAction(id, stage); message.success(`ย้าย "${c.name}" ไป ${label[stage]}`); router.refresh(); }
+      catch { setCards(prev); message.error("ย้ายไม่สำเร็จ ลองใหม่อีกครั้ง"); }
     });
   }
 
   return (
     <>
-      {err && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{err}</p>}
-      <div className="overflow-x-auto pb-2">
-        <div className="grid min-w-[1080px] grid-cols-6 items-start gap-3">
-          {stages.map(([id, label]) => {
+      <div style={{ overflowX: "auto", paddingBottom: 8 }}>
+        <div style={{ display: "grid", gridTemplateColumns: `repeat(${stages.length}, minmax(220px, 1fr))`, gap: 12, alignItems: "start", minWidth: stages.length * 232 }}>
+          {stages.map(([id, title]) => {
             const list = cards.filter((c) => c.stage === id).sort((a, b) => order(a) - order(b));
             return (
-              <section key={id} aria-label={label} onDragOver={(e) => { if (canEdit) { e.preventDefault(); setOver(id); } }} onDragLeave={() => setOver(null)} onDrop={() => drop(id)}
-                className={`flex min-h-40 flex-col gap-2.5 rounded-lg p-2.5 ${over === id ? "bg-brand-100 outline-2 outline-dashed outline-brand-600" : "bg-[#E9ECF0]"}`}>
-                <div className="flex items-center justify-between px-1"><h2 className="text-sm font-bold">{label}</h2><span className="text-sm font-semibold text-muted">{list.length}</span></div>
+              <section key={id} aria-label={title}
+                onDragOver={(e) => { if (canEdit) { e.preventDefault(); setOver(id); } }} onDragLeave={() => setOver(null)}
+                onDrop={() => { if (drag !== null) move(drag, id); setDrag(null); setOver(null); }}
+                style={{ background: over === id ? "#D3EBF8" : "#E9ECF0", outline: over === id ? "2px dashed #0A72AD" : "none", borderRadius: 8, padding: 10, minHeight: 160, display: "grid", gap: 10, alignContent: "start" }}>
+                <Flex justify="space-between" align="center" style={{ padding: "0 2px", borderTop: `3px solid ${STAGE_COLOR[id]}`, paddingTop: 6 }}>
+                  <Typography.Text strong>{title}</Typography.Text>
+                  <Badge count={list.length} showZero color={list.length ? STAGE_COLOR[id] : "#B4BECB"} />
+                </Flex>
                 {list.map((c) => (
-                  <Link key={c.id} href={`/projects/${c.id}`} draggable={canEdit} onDragStart={() => setDrag(c.id)} onDragEnd={() => { setDrag(null); setOver(null); }}
-                    className={`flex flex-col gap-1.5 rounded-md bg-white p-3 text-sm ${c.alert === "overdue" ? "border-2 border-[#A8200D]" : c.alert === "soon" ? "border-2 border-[#B7791F]" : "border border-line"} ${drag === c.id ? "opacity-50" : ""} ${canEdit ? "cursor-grab" : ""}`}>
-                    <Badge c={c} />
-                    <span className="font-semibold">{c.name}</span>
-                    <span className="text-muted">{c.customer}{c.customerType ? ` · ${c.customerType}` : ""}</span>
+                  <Card key={c.id} size="small" draggable={canEdit} onDragStart={() => setDrag(c.id)} onDragEnd={() => { setDrag(null); setOver(null); }}
+                    style={{ opacity: drag === c.id ? 0.5 : 1, cursor: canEdit ? "grab" : undefined, borderColor: c.alert === "overdue" ? "#B42318" : c.alert === "soon" ? "#C98A00" : undefined, borderWidth: c.alert === "overdue" || c.alert === "soon" ? 2 : 1 }}
+                    styles={{ body: { padding: 12, display: "grid", gap: 6 } }}>
+                    <Flex justify="space-between" align="flex-start" gap={6}>
+                      <div style={{ minWidth: 0 }}><Alert c={c} /></div>
+                      {canEdit && (
+                        <Dropdown trigger={["click"]} menu={{ items: stages.filter(([s]) => s !== c.stage).map(([s, l]) => ({ key: s, label: `ย้ายไป ${l}` })), onClick: ({ key }) => move(c.id, key) }}>
+                          <Button size="small" type="text" icon={<SwapOutlined />} aria-label={`ย้ายขั้น ${c.name}`} />
+                        </Dropdown>
+                      )}
+                    </Flex>
+                    <Link href={`/projects/${c.id}`} style={{ fontWeight: 600, color: "#2B2D30" }}>{canEdit && <HolderOutlined style={{ color: "#B4BECB", marginInlineEnd: 4 }} />}{c.name}</Link>
+                    <Typography.Text type="secondary" style={{ fontSize: 13 }}>{c.customer}{c.customerType ? ` · ${c.customerType}` : ""}</Typography.Text>
                     {c.stage === "active" && c.rounds > 0 ? <>
-                      <div className="h-2 rounded bg-line"><div className="h-2 rounded bg-brand-400" style={{ width: `${(c.delivered / c.rounds) * 100}%` }} /></div>
-                      <span className="text-xs text-muted">ส่งแล้ว {c.delivered}/{c.rounds} รอบ · {baht(c.deliveredAmount)}{c.value ? ` / ${baht(c.value)}` : ""}</span>
-                      {c.next && <span className="text-xs">รอบ {c.next.seq}: {c.next.date ? `${thd(c.next.date)}${c.next.estimated ? " (ประมาณ)" : ""}` : "ยังไม่กำหนดวัน"}{c.next.work ? ` · ${c.next.work}` : ""}</span>}
-                    </> : c.value ? <span className="font-semibold tabular-nums">{baht(c.value)}</span> : null}
-                    {c.staff && <span className="text-xs text-muted">ผู้ดูแล: {c.staff}</span>}
-                  </Link>
+                      <Progress percent={Math.round((c.delivered / c.rounds) * 100)} size="small" strokeColor="#1EA7E1" format={() => `${c.delivered}/${c.rounds}`} />
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>ส่งแล้ว {baht(c.deliveredAmount)}{c.value ? ` / ${baht(c.value)}` : ""}</Typography.Text>
+                      {c.next && <Typography.Text style={{ fontSize: 12 }}>รอบ {c.next.seq}: {c.next.date ? `${thd(c.next.date)}${c.next.estimated ? " (ประมาณ)" : ""}` : "ยังไม่กำหนดวัน"}{c.next.work ? ` · ${c.next.work}` : ""}</Typography.Text>}
+                    </> : c.value ? <Typography.Text strong className="tabular-nums">{baht(c.value)}</Typography.Text> : null}
+                    {c.staff && <div><Tag color="blue" style={{ marginInlineEnd: 0 }}>{c.staff}</Tag></div>}
+                  </Card>
                 ))}
-                {(id === "done" || id === "lost") && <span className="px-1 text-xs text-muted">ซ่อนอัตโนมัติหลังปิด 30 วัน</span>}
+                {(id === "done" || id === "lost") && <Typography.Text type="secondary" style={{ fontSize: 12 }}>ซ่อนอัตโนมัติหลังปิด 30 วัน</Typography.Text>}
               </section>
             );
           })}
         </div>
       </div>
-      {canEdit && <p className="mt-2 text-xs text-muted">ลากการ์ดไปคอลัมน์อื่นเพื่อเปลี่ยนขั้น · บนมือถือเปลี่ยนขั้นได้ในหน้าโปรเจกต์</p>}
+      {canEdit && <Typography.Text type="secondary" style={{ fontSize: 12 }}>ลากการ์ดไปคอลัมน์อื่น หรือกดปุ่ม <SwapOutlined /> บนการ์ดเพื่อย้ายขั้น (ใช้บนมือถือได้)</Typography.Text>}
     </>
   );
 }

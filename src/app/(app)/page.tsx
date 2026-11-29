@@ -1,14 +1,13 @@
-import Link from "next/link";
 import { facebookAds, facebookPage, googleAds } from "@/lib/ads";
 import { listCustomers } from "@/lib/customers";
 import { baht, channelLabel, CHANNELS, div, num, pct } from "@/lib/labels";
 import { leadsBetween } from "@/lib/leads";
 import { getLineMonth } from "@/lib/line";
-import { periodOf } from "@/lib/period";
+import { monthOptions, periodOf } from "@/lib/period";
 import { buildQueue } from "@/lib/today";
 import { listProjects } from "@/lib/projects";
 import { purchasesBetween } from "@/lib/summary";
-import { Bars, Card, Kpi, KpiGrid, MonthPicker, PageHeader, Table } from "@/components/ui";
+import { Bars, DataTable, Empty, Kpi, KpiGrid, MonthPicker, PageHeader, Section } from "@/components/ui";
 
 export default async function Overview({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const p = periodOf((await searchParams).m);
@@ -36,46 +35,44 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     { label: "ซื้อ (จาก Lead เดือนนี้)", value: won.length },
   ];
 
+  const table = rows.map((r) => ({
+    id: r.ch, name: channelLabel(r.ch), href: r.href ? `${r.href}?m=${p.month}` : "", spend: r.spend, clicks: r.clicks, friends: r.friends,
+    cpf: r.spend && r.friends ? r.spend / r.friends : null, leads: r.leads, cpl: r.spend && r.leads ? r.spend / r.leads : null, won: r.won,
+  }));
+  const open = projects.filter((x) => x.stage !== "done" && x.stage !== "lost").length, overdue = projects.filter((x) => x.alert === "overdue").length;
+
   return (
     <>
-      <PageHeader title="ภาพรวม" sub={`จากค่าโฆษณา ถึงเพื่อน LINE ถึงยอดขาย · ${p.label}`}><MonthPicker month={p.month} /></PageHeader>
+      <PageHeader title="ภาพรวม" sub={`จากค่าโฆษณา → เพื่อน LINE → คำขอราคา → ยอดซื้อ · ${p.label}`} extra={<MonthPicker month={p.month} months={monthOptions()} />} />
       <KpiGrid>
         <Kpi label="ค่าโฆษณารวม" value={baht(spend)} note="Google Ads + Facebook Ads" />
-        <Kpi label="เพื่อน LINE ใหม่" value={num(newFriends)} note={newFriends === null ? "ยังไม่ได้กรอกตัวเลข LINE เดือนนี้" : `ต้นทุนต่อเพื่อน ${baht(div(spend, newFriends ?? 0))}`} />
-        <Kpi label="ขอราคา (Lead)" value={num(leads.length)} note={`ต้นทุนต่อ Lead ${baht(div(spend, leads.length))}`} />
+        <Kpi label="เพื่อน LINE ใหม่" value={num(newFriends)} note={newFriends === null ? "ยังไม่ได้กรอกตัวเลข LINE เดือนนี้" : `ต้นทุนต่อเพื่อน ${baht(div(spend, newFriends ?? 0))}`} href={`/line-oa?m=${p.month}`} />
+        <Kpi label="ขอราคา (Lead)" value={num(leads.length)} note={`ต้นทุนต่อ Lead ${baht(div(spend, leads.length))}`} href={`/leads?m=${p.month}`} />
         <Kpi label="อัตราปิดการขาย" value={pct(div(won.length, leads.length))} note={`ซื้อ ${won.length} จาก ${leads.length}`} />
-        <Kpi label="ยอดซื้อที่บันทึกเดือนนี้" value={baht(buy.total)} note={`คำขอราคา ${baht(buy.fromLeads)} · โปรเจกต์ ${baht(buy.fromRounds)}`} />
+        <Kpi label="ยอดซื้อที่บันทึกเดือนนี้" value={baht(buy.total)} note={`คำขอราคา ${baht(buy.fromLeads)} · โปรเจกต์ ${baht(buy.fromRounds)}`} tone={buy.total ? "good" : undefined} />
         <Kpi label="ยอดจากลูกค้าที่มี LINE" value={baht(buy.fromLine)} note={`${pct(div(buy.fromLine, buy.total))} ของยอดซื้อ`} />
         <Kpi label="ลูกค้าซื้อซ้ำ" value={pct(div(buy.repeatBuyers, buy.buyers))} note={`${buy.repeatBuyers} จาก ${buy.buyers} รายที่ซื้อเดือนนี้ เคยซื้อมาก่อน`} />
-        <Kpi label="ลูกค้าถึงรอบ / เสี่ยงหาย" value={`${due} / ${risk}`} note="พร้อมส่ง LINE ตาม" />
-        <Kpi label="โปรเจกต์ที่เปิดอยู่" value={String(projects.filter((x) => x.stage !== "done" && x.stage !== "lost").length)} note={`รอบส่งเลยกำหนด ${projects.filter((x) => x.alert === "overdue").length}`} tone={projects.some((x) => x.alert === "overdue") ? "bad" : undefined} />
-        <Kpi label="คิวงานวันนี้" value={String(queue.length)} note={`ด่วน ${queue.filter((x) => x.urgent).length} · ดูที่หน้าคิวงาน`} tone={queue.some((x) => x.urgent) ? "bad" : undefined} />
+        <Kpi label="ลูกค้าถึงรอบ / เสี่ยงหาย" value={`${due} / ${risk}`} note="พร้อมส่ง LINE ตาม" href="/remarketing" />
+        <Kpi label="โปรเจกต์ที่เปิดอยู่" value={String(open)} note={`รอบส่งเลยกำหนด ${overdue}`} tone={overdue ? "bad" : undefined} href="/projects" />
+        <Kpi label="คิวงานวันนี้" value={String(queue.length)} note={`ด่วน ${queue.filter((x) => x.urgent).length}`} tone={queue.some((x) => x.urgent) ? "bad" : undefined} href="/today" />
       </KpiGrid>
 
       <div className="flex flex-wrap items-start gap-4">
-        <Card title="เส้นทางลูกค้า" className="min-w-0 flex-[1_1_300px]">
+        <Section title="เส้นทางลูกค้า" style={{ flex: "1 1 300px", minWidth: 0 }}>
           <Bars items={funnel} label="เส้นทางลูกค้า" />
-          <p className="mt-3 text-xs text-muted">ถ้าต้องการให้ระบบรู้ว่าลูกค้าที่ทักมาเห็นโฆษณาไหน ให้ถามแล้วเลือก "ช่องทาง" ตอนบันทึกคำขอราคา</p>
-        </Card>
-        <Card title="เทียบช่องทาง" className="min-w-0 flex-[999_1_520px]">
-          {rows.length ? (
-            <Table head={["ช่องทาง", "ค่าใช้จ่าย", "คลิก", "เพื่อน LINE", "ต้นทุน/เพื่อน", "Lead", "CPL", "ซื้อ"]} right={[1, 2, 3, 4, 5, 6, 7]} min={680}>
-              {rows.map((r) => (
-                <tr key={r.ch}>
-                  <td>{r.href ? <Link href={`${r.href}?m=${p.month}`} className="font-semibold text-brand-700 underline">{channelLabel(r.ch)}</Link> : <span className="font-semibold">{channelLabel(r.ch)}</span>}</td>
-                  <td className="text-right tabular-nums">{r.spend === null ? "-" : baht(r.spend)}</td>
-                  <td className="text-right tabular-nums">{num(r.clicks)}</td>
-                  <td className="text-right tabular-nums">{num(r.friends)}</td>
-                  <td className="text-right tabular-nums">{r.spend && r.friends ? baht(r.spend / r.friends) : "-"}</td>
-                  <td className="text-right tabular-nums">{r.leads}</td>
-                  <td className="text-right tabular-nums">{r.spend && r.leads ? baht(r.spend / r.leads) : "-"}</td>
-                  <td className="text-right tabular-nums">{r.won}</td>
-                </tr>
-              ))}
-            </Table>
-          ) : <p className="text-sm text-muted">ยังไม่มีข้อมูลเดือนนี้ — <Link href="/import" className="text-brand-700 underline">นำเข้าไฟล์โฆษณา</Link> หรือ <Link href="/customers/new" className="text-brand-700 underline">บันทึกคำขอราคา</Link></p>}
+          <p className="mt-3 text-xs text-muted">ถามลูกค้าทุกครั้งว่าเห็นร้านจากไหน แล้วเลือก "ช่องทาง" ตอนบันทึกคำขอราคา</p>
+        </Section>
+        <Section title="เทียบช่องทาง" style={{ flex: "999 1 560px", minWidth: 0 }}>
+          {table.length ? (
+            <DataTable label="เทียบช่องทาง" rowKey="id" rows={table} min={720} columns={[
+              { key: "name", title: "ช่องทาง", type: "link", href: "{href}" },
+              { key: "spend", title: "ค่าใช้จ่าย", type: "money" }, { key: "clicks", title: "คลิก", type: "number" },
+              { key: "friends", title: "เพื่อน LINE", type: "number" }, { key: "cpf", title: "ต้นทุน/เพื่อน", type: "money" },
+              { key: "leads", title: "Lead", type: "number" }, { key: "cpl", title: "CPL", type: "money" }, { key: "won", title: "ซื้อ", type: "number" },
+            ]} />
+          ) : <Empty text="ยังไม่มีข้อมูลเดือนนี้" href="/import" cta="นำเข้าไฟล์โฆษณา" />}
           <p className="mt-3 text-xs text-muted">เพื่อน LINE แยกช่องทางมาจากตัวเลขที่กรอกในหน้า LINE OA (ถ้ารู้)</p>
-        </Card>
+        </Section>
       </div>
     </>
   );

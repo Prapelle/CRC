@@ -1,10 +1,10 @@
-import Link from "next/link";
 import { listProjects, STAGES } from "@/lib/projects";
 import { baht } from "@/lib/labels";
 import { atLeast } from "@/lib/roles";
 import { requirePage } from "@/lib/session";
 import { ProjectBoard, type BoardCard } from "@/components/ProjectBoard";
-import { btn, Empty, Flash, Kpi, KpiGrid, PageHeader } from "@/components/ui";
+import { Empty, FilterBar, Flash, Kpi, KpiGrid, PageHeader } from "@/components/ui";
+import { HeaderButton } from "@/components/HeaderButton";
 import { all, todayBkk } from "@/lib/db";
 
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; staff?: string }> }) {
@@ -23,16 +23,10 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   }));
   return (
     <>
-      <PageHeader title="โปรเจกต์" sub="การ์ด 1 ใบ = 1 โปรเจกต์ · ลูกค้าที่สั่งเป็นรอบ ๆ">
-        {staffList.length > 0 && (
-          <form method="get" className="flex items-center gap-2">
-            <label htmlFor="staff" className="text-sm text-muted">ผู้ดูแล</label>
-            <select id="staff" name="staff" defaultValue={sp.staff ?? ""} className="h-11 rounded-md border border-line bg-white px-3"><option value="">ทุกคน</option>{staffList.map((s) => <option key={s}>{s}</option>)}</select>
-            <button className="h-11 rounded-md border border-line bg-white px-4 font-semibold hover:bg-canvas">ดู</button>
-          </form>
-        )}
-        {atLeast(u.role, "staff") && <Link href="/projects/new" className={btn}>+ โปรเจกต์ใหม่</Link>}
-      </PageHeader>
+      <PageHeader title="โปรเจกต์" sub="การ์ด 1 ใบ = 1 โปรเจกต์ · ลูกค้าที่สั่งเป็นรอบ ๆ" extra={<>
+        {staffList.length > 0 && <FilterBar selects={[{ param: "staff", label: "ผู้ดูแล", options: [{ value: "", label: "ผู้ดูแล: ทุกคน" }, ...staffList.map((s) => ({ value: s, label: s }))] }]} />}
+        {atLeast(u.role, "staff") && <HeaderButton href="/projects/new" primary icon="plus">โปรเจกต์ใหม่</HeaderButton>}
+      </>} />
       <Flash ok={sp.ok} err={sp.err} />
       <KpiGrid>
         <Kpi label="โปรเจกต์ที่เปิดอยู่" value={String(open.length)} />

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { STATUS_HELP, STATUS_LABEL, STATUS_ORDER, SEGMENTS } from "@/lib/customers";
 import { STAGES } from "@/lib/projects";
-import { Card, PageHeader } from "@/components/ui";
+import { PageHeader, Section as Card } from "@/components/ui";
 
 const L = ({ href, children }: { href: string; children: React.ReactNode }) => <Link href={href} className="font-semibold text-brand-700 underline">{children}</Link>;
 const Steps = ({ items }: { items: React.ReactNode[] }) => <ol className="list-decimal space-y-1.5 pl-5">{items.map((x, i) => <li key={i}>{x}</li>)}</ol>;

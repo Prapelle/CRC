@@ -1,6 +1,6 @@
 # CRC Marketing Dashboard
 
-แดชบอร์ดการตลาดของ CRC เจริญไชย สตีล · Next.js 16 + Cloudflare Workers (OpenNext) + Cloudflare D1 + เข้าสู่ระบบด้วย Google
+แดชบอร์ดการตลาดของ CRC เจริญไชย สตีล · Next.js 16 + Ant Design 6 + Cloudflare Workers (OpenNext) + Cloudflare D1 + เข้าสู่ระบบด้วย Google
 
 ## หน้าที่มี
 | หน้า | ทำอะไร |
