@@ -11,7 +11,7 @@ import { createProject, addRound, setRoundStatus, listProjects, nextRound, delet
 import { buildQueue, snooze } from "../src/lib/today";
 import { createHmac } from "node:crypto";
 import { applyPayload, nayooPostsIn, parsePayload, postKey, verifySignature } from "../src/lib/nayoo-posts";
-import { POST as nayooPOST } from "../src/app/api/integrations/nayoo-posts/route";
+import { GET as nayooGET, POST as nayooPOST } from "../src/app/api/integrations/nayoo-posts/route";
 
 let pass = 0;
 async function t(name: string, fn: () => Promise<void> | void) { try { await fn(); pass++; console.log("  ✓", name); } catch (e) { console.error("  ✗", name); throw e; } }
@@ -272,6 +272,7 @@ await t("NAYOO sync API: ไม่มีลายเซ็น = 401 · ลาย
   assert.equal(ok.status, 200); assert.deepEqual(await ok.json(), { ok: true, upserted: 1, removed: 0 });
   assert.equal((await all("SELECT * FROM nayoo_posts")).length, 1);
   assert.equal((await all("SELECT * FROM audit_log WHERE action = 'nayoo_posts_sync'")).length, 1);
+  assert.deepEqual({ ...(await (await nayooGET()).json()), last_received: "" }, { configured: true, posts: 1, last_received: "" });
   delete process.env.NAYOO_SYNC_SECRET;
 });
 

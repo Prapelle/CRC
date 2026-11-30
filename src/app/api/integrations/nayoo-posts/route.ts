@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { audit } from "@/lib/db";
+import { audit, first } from "@/lib/db";
 import { applyPayload, parsePayload, SyncError, verifySignature } from "@/lib/nayoo-posts";
 
 export const dynamic = "force-dynamic";
@@ -25,4 +25,12 @@ export async function POST(req: Request) {
     console.error("nayoo-posts", e);
     return NextResponse.json({ ok: false, error: "เกิดข้อผิดพลาด" }, { status: 500 });
   }
+}
+
+/** ตรวจสถานะการเชื่อม (ไม่เปิดเผยรหัสลับ): ตั้งรหัสแล้วหรือยัง · รับโพสต์มาแล้วกี่รายการ */
+export async function GET() {
+  const s = process.env.NAYOO_SYNC_SECRET ?? "";
+  let posts = 0, last = "";
+  try { const r = await first<{ n: number; last: string | null }>("SELECT COUNT(*) AS n, MAX(received_at) AS last FROM nayoo_posts"); posts = Number(r?.n ?? 0); last = (r?.last ?? "").slice(0, 10); } catch { /* ยังไม่มีตาราง */ }
+  return NextResponse.json({ configured: s.length >= 32, posts, last_received: last }, { headers: { "cache-control": "no-store" } });
 }
