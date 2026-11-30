@@ -2,13 +2,15 @@ import { facebookPage, hasData } from "@/lib/ads";
 import { num } from "@/lib/labels";
 import { leadsBetween } from "@/lib/leads";
 import { nayooPostsIn } from "@/lib/nayoo-posts";
+import { requirePage } from "@/lib/session";
+import { deleteNayooPostAction } from "./actions";
 import { monthOptions, periodOf } from "@/lib/period";
 import { DataTable, Empty, Kpi, KpiGrid, MonthPicker, PageHeader, Section } from "@/components/ui";
 
 export default async function FacebookPagePage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const p = periodOf((await searchParams).m);
   const [f, any, leads] = await Promise.all([facebookPage(p), hasData(["fb_page", "fb_page_viewers", "fb_page_link_clicks"]), leadsBetween(p.from, p.to)]);
-  const fact = await nayooPostsIn(p.from, p.to, f.posts);
+  const [fact, u] = await Promise.all([nayooPostsIn(p.from, p.to, f.posts), requirePage()]);
   const mine = leads.filter((l) => l.channel === "facebook_page");
   const empty = !f.posts.length && f.pageViewers === null && f.pageLinkClicks === null;
   return (
@@ -44,9 +46,9 @@ export default async function FacebookPagePage({ searchParams }: { searchParams:
             { key: "published_date", title: "วันที่ลง", type: "date" }, { key: "card_code", title: "การ์ด" },
             { key: "title", title: "ชื่องาน", type: "ext", href: "permalink", width: 320 }, { key: "post_id", title: "Post ID" },
             { key: "views", title: "การดู", type: "number" }, { key: "engagement", title: "มีส่วนร่วม", type: "number" }, { key: "linkClicks", title: "คลิกลิงก์", type: "number" },
-          ]} />
+          ]} rowAction={u.role === "admin" ? { action: deleteNayooPostAction, idKey: "card_id", label: "ลบ", danger: true, confirm: "ลบโพสต์นี้ออกจากตาราง? (ไม่ลบโพสต์บน Facebook · NAYOO จะไม่ส่งกลับมาเอง เว้นแต่มีการแก้ไขการ์ด)" } : undefined} />
         ) : <p className="text-sm text-muted">ยังไม่มีโพสต์จาก Fact digital ที่ลงใน{p.label}</p>}
-        <p className="mt-3 text-xs text-muted">ส่งมาอัตโนมัติจาก NAYOO Dashboard เมื่อการ์ดงาน CRC ลง PUBLISHED และมี Post ID · สถิติดึงจากไฟล์ Facebook Page ที่นำเข้า (ว่าง = ยังไม่มีในไฟล์ของเดือนนี้)</p>
+        <p className="mt-3 text-xs text-muted">ส่งมาอัตโนมัติจาก NAYOO Dashboard เมื่อการ์ดงาน CRC ลง PUBLISHED และมี Post ID · CRC เก็บข้อมูลเอง (ลบ / ย้ายการ์ดที่ NAYOO ไม่กระทบ) · Admin ลบได้ที่ปุ่ม ลบ · สถิติดึงจากไฟล์ Facebook Page ที่นำเข้า (ว่าง = ยังไม่มีในไฟล์ของเดือนนี้)</p>
       </Section>
     </>
   );

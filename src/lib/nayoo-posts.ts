@@ -4,7 +4,7 @@
  * ยืนยันตัวตน: HMAC-SHA256 ของ "timestamp.body" ด้วยรหัสลับร่วม NAYOO_SYNC_SECRET (ต้องตรงกับ CRC_SYNC_SECRET ฝั่ง NAYOO)
  * · เวลาห่างเกิน 5 นาที = ปฏิเสธ (กันส่งคำขอเก่าซ้ำ)
  */
-import { all, batch, nowIso } from "./db";
+import { all, audit, batch, first, nowIso, run } from "./db";
 
 export const MAX_SKEW_SEC = 300;
 export type NayooPost = { card_id: string; card_code: string; post_id: string; title: string; published_date: string };
@@ -56,6 +56,15 @@ export async function applyPayload(p: { upsert: NayooPost[]; remove: { card_id: 
       x.card_id, x.card_code, x.post_id, x.title, x.published_date, now]),
   ]);
   return { upserted: p.upsert.length, removed: p.remove.filter((r) => !up.has(r.card_id)).length };
+}
+
+/** ลบโดย Admin ของ CRC (เช่น โพสต์ทดสอบ / ส่งผิด) — NAYOO ไม่ส่งคำสั่งลบมาแล้ว CRC เก็บข้อมูลเอง (30/11/2026) */
+export async function deleteNayooPost(cardId: string, actor: string) {
+  const r = await first<NayooPost>("SELECT card_id, card_code, post_id, title, published_date FROM nayoo_posts WHERE card_id = ?", cardId);
+  if (!r) return false;
+  await run("DELETE FROM nayoo_posts WHERE card_id = ?", cardId);
+  await audit(actor, "nayoo_post_delete", "nayoo_posts", cardId, `${r.card_code} ${r.title} · Post ID ${r.post_id}`);
+  return true;
 }
 
 /** Post ID จากคนละแหล่งอาจเป็น "pageid_postid" หรือ "postid" → เทียบด้วยส่วนท้าย */

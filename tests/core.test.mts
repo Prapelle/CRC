@@ -10,7 +10,7 @@ import { periodOf } from "../src/lib/period";
 import { createProject, addRound, setRoundStatus, listProjects, nextRound, deleteProject, moveProject, updateRound } from "../src/lib/projects";
 import { buildQueue, snooze } from "../src/lib/today";
 import { createHmac } from "node:crypto";
-import { applyPayload, nayooPostsIn, parsePayload, postKey, verifySignature } from "../src/lib/nayoo-posts";
+import { applyPayload, deleteNayooPost, nayooPostsIn, parsePayload, postKey, verifySignature } from "../src/lib/nayoo-posts";
 import { GET as nayooGET, POST as nayooPOST } from "../src/app/api/integrations/nayoo-posts/route";
 
 let pass = 0;
@@ -259,8 +259,10 @@ await t("NAYOO sync: เพิ่ม · อัปเดต · เอาออก
   assert.equal(rows.length, 1); assert.equal(rows[0].title, "รีวิวเหล็กกล่อง"); assert.equal(rows[0].views, 50); assert.equal(rows[0].permalink, "https://fb.com/p/222");
   const oct = await nayooPostsIn("2026-10-01", "2026-10-31", []);
   assert.equal(oct[0].views, null, "ยังไม่มีสถิติ = ว่าง"); assert.equal(oct[0].permalink, "https://www.facebook.com/333");
-  await applyPayload(parsePayload({ remove: [{ card_id: "c2", post_id: "333" }] }));
+  assert.equal(await deleteNayooPost("c2", "admin@x.co"), true, "Admin ลบที่ CRC");
   assert.equal((await nayooPostsIn("2026-10-01", "2026-10-31", [])).length, 0);
+  assert.equal(await deleteNayooPost("c2", "admin@x.co"), false);
+  assert.equal((await all("SELECT * FROM audit_log WHERE action = 'nayoo_post_delete'")).length, 1);
 });
 await t("NAYOO sync API: ไม่มีลายเซ็น = 401 · ลายเซ็นถูก = บันทึก + Audit", async () => {
   fresh(); process.env.NAYOO_SYNC_SECRET = SECRET;

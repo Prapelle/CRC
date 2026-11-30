@@ -133,8 +133,10 @@ const fill = (tpl: string, r: Row) => {
 };
 const isNum = (v: unknown) => typeof v === "number" && isFinite(v);
 
-export function DataTable({ columns, rows, rowKey = "id", pageSize = 20, empty = "ไม่มีข้อมูล", min = 640, highlightKey, label }: {
-  columns: Col[]; rows: Row[]; rowKey?: string; pageSize?: number; empty?: string; min?: number; highlightKey?: string; label?: string;
+/** ปุ่มท้ายแถว (Server Action) เช่น ลบ — ส่ง { id: ค่าในคอลัมน์ idKey } */
+export type RowAction = { action: (fd: FormData) => Promise<unknown>; idKey: string; label: string; confirm?: string; danger?: boolean; title?: string };
+export function DataTable({ columns, rows, rowKey = "id", pageSize = 20, empty = "ไม่มีข้อมูล", min = 640, highlightKey, label, rowAction }: {
+  columns: Col[]; rows: Row[]; rowKey?: string; pageSize?: number; empty?: string; min?: number; highlightKey?: string; label?: string; rowAction?: RowAction;
 }) {
   const cols: TableColumnsType<Row> = columns.map((c) => {
     const numeric = c.type === "money" || c.type === "number" || c.type === "pct";
@@ -168,6 +170,8 @@ export function DataTable({ columns, rows, rowKey = "id", pageSize = 20, empty =
       },
     };
   });
+  if (rowAction) cols.push({ key: "__action", title: rowAction.title ?? "", width: 90, align: "right",
+    render: (_: unknown, r: Row) => <ActionButton action={rowAction.action} fields={{ id: String(r[rowAction.idKey] ?? "") }} label={rowAction.label} size="small" danger={rowAction.danger} confirm={rowAction.confirm} /> });
   return (
     <Table<Row> aria-label={label} size="middle" columns={cols} dataSource={rows} rowKey={(r) => String(r[rowKey])} scroll={{ x: min }}
       pagination={rows.length > pageSize ? { pageSize, showSizeChanger: false, showTotal: (t) => `ทั้งหมด ${t} รายการ` } : false}

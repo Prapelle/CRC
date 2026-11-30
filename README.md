@@ -42,6 +42,8 @@ LINE OA: webhook ของ LINE OA ใช้กับ CHOCO CRM อยู่ ร
 การ์ดใน NAYOO ที่ติดแท็ก **CRC** เมื่อลงช่อง **PUBLISHED** และมี Facebook Post ID → NAYOO ส่ง Post ID · ชื่องาน · วันที่ลง · รหัสการ์ด มาที่ `POST /api/integrations/nayoo-posts`
 แสดงในหน้า **Facebook Page → ตาราง "Post จาก Fact digital"** (จับคู่สถิติจากไฟล์ Facebook Page ที่นำเข้าด้วย Post ID)
 
+**CRC เก็บข้อมูลเอง:** NAYOO ส่งเฉพาะเพิ่ม / อัปเดต (แก้ชื่อ · Post ID · วันที่) ไม่สั่งลบ — ลบการ์ด / เข้าคลัง / ย้ายช่องที่ NAYOO ข้อมูลที่นี่ยังอยู่ · ลบได้ที่ปุ่ม **ลบ** ในตาราง (Admin เท่านั้น · บันทึก audit_log `nayoo_post_delete`) · ตรวจสถานะการเชื่อม: เปิด `GET /api/integrations/nayoo-posts` (บอกแค่ตั้งรหัสแล้วหรือยัง + จำนวนโพสต์)
+
 ตั้งค่าครั้งเดียว (ห้ามใส่รหัสในโค้ด — repo นี้เป็น public):
 | Worker | ชื่อ | ชนิด | ค่า |
 |---|---|---|---|
