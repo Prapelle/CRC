@@ -34,6 +34,9 @@ const SCHEMA = [
   // คิวงานวันนี้: กด "ทำแล้ว" = ซ่อนรายการนั้นถึงวันที่ snooze_until
   `CREATE TABLE IF NOT EXISTS followups (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, ref_id INTEGER NOT NULL, snooze_until TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', done_by TEXT NOT NULL, done_at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS followups_ref ON followups (kind, ref_id)`,
+  // โพสต์งาน CRC ที่ส่งมาจาก NAYOO Dashboard (Fact digital) เมื่อการ์ดลง PUBLISHED และมี Post ID (30/11/2026)
+  `CREATE TABLE IF NOT EXISTS nayoo_posts (card_id TEXT PRIMARY KEY, card_code TEXT NOT NULL DEFAULT '', post_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', published_date TEXT NOT NULL DEFAULT '', received_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS nayoo_posts_date ON nayoo_posts (published_date)`,
   `CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, entity TEXT NOT NULL, entity_id TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '')`,
 ];
 /** คอลัมน์ที่เพิ่มภายหลัง: [ตาราง, คอลัมน์, ชนิด] */

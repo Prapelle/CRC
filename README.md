@@ -38,6 +38,19 @@ LINE OA: webhook ของ LINE OA ใช้กับ CHOCO CRM อยู่ ร
 4. นำ URL ของ Worker ไปใส่ใน Google Cloud เป็น `https://<URL>/api/auth/callback/google` แล้ว Deploy ใหม่หนึ่งครั้ง
 5. เปิดเว็บ → เข้าสู่ระบบด้วยอีเมล Admin → เมนู ผู้ใช้งาน เพิ่มพนักงาน
 
+## เชื่อมกับ NAYOO Dashboard — "Post จาก Fact digital" (30/11/2026)
+การ์ดใน NAYOO ที่ติดแท็ก **CRC** เมื่อลงช่อง **PUBLISHED** และมี Facebook Post ID → NAYOO ส่ง Post ID · ชื่องาน · วันที่ลง · รหัสการ์ด มาที่ `POST /api/integrations/nayoo-posts`
+แสดงในหน้า **Facebook Page → ตาราง "Post จาก Fact digital"** (จับคู่สถิติจากไฟล์ Facebook Page ที่นำเข้าด้วย Post ID)
+
+ตั้งค่าครั้งเดียว (ห้ามใส่รหัสในโค้ด — repo นี้เป็น public):
+| Worker | ชื่อ | ชนิด | ค่า |
+|---|---|---|---|
+| `crc-marketing-dashboard` | `NAYOO_SYNC_SECRET` | Secret | ข้อความสุ่มยาว ≥ 32 ตัว |
+| `buriram-nayoo-dashboard` | `CRC_SYNC_SECRET` | Secret | ค่าเดียวกับบรรทัดบน |
+| `buriram-nayoo-dashboard` | `CRC_SYNC_URL` | Text | URL ของเว็บนี้ เช่น `https://crc-marketing-dashboard.xxx.workers.dev` |
+
+ความปลอดภัย: ทุกคำขอต้องมีลายเซ็น HMAC-SHA256 ของ `timestamp.body` และเวลาไม่ห่างเกิน 5 นาที · ไม่ผ่าน = 401 · ยังไม่ตั้งรหัส = 503 · ทุกครั้งที่รับบันทึกใน audit_log (`nayoo_posts_sync`)
+
 ฐานข้อมูล D1 `crc-db` ผูกไว้ใน `wrangler.jsonc` แล้ว · ตารางสร้างให้อัตโนมัติตอนเปิดเว็บครั้งแรก
 
 ## พัฒนาในเครื่อง

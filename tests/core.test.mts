@@ -9,6 +9,9 @@ import { googleAds, facebookAds, facebookPage, pickPeriods } from "../src/lib/ad
 import { periodOf } from "../src/lib/period";
 import { createProject, addRound, setRoundStatus, listProjects, nextRound, deleteProject, moveProject, updateRound } from "../src/lib/projects";
 import { buildQueue, snooze } from "../src/lib/today";
+import { createHmac } from "node:crypto";
+import { applyPayload, nayooPostsIn, parsePayload, postKey, verifySignature } from "../src/lib/nayoo-posts";
+import { POST as nayooPOST } from "../src/app/api/integrations/nayoo-posts/route";
 
 let pass = 0;
 async function t(name: string, fn: () => Promise<void> | void) { try { await fn(); pass++; console.log("  ✓", name); } catch (e) { console.error("  ✗", name); throw e; } }
@@ -232,6 +235,44 @@ await t("ยกเลิกการซื้อครั้งแรก → ว
   await deleteLead(a, "a");
   const c = (await getCustomer(id))!;
   assert.equal(c.first_purchase, "2026-10-01"); assert.equal(c.last_purchase, "2026-10-01"); assert.equal(c.purchase_count, 1); assert.equal(c.total_amount, 200);
+});
+
+// ===== Post จาก Fact digital (รับจาก NAYOO Dashboard · 30/11/2026) =====
+const SECRET = "k".repeat(40);
+const sign = (ts: string, body: string) => createHmac("sha256", SECRET).update(`${ts}.${body}`).digest("hex");
+await t("NAYOO sync: ลายเซ็นถูกต้องเท่านั้น · เวลาเกิน 5 นาที / ลายเซ็นผิด / ยังไม่ตั้งรหัส = ปฏิเสธ", async () => {
+  const now = 1_800_000_000, ts = String(now), body = '{"upsert":[]}';
+  await verifySignature(SECRET, ts, sign(ts, body), body, now);
+  await assert.rejects(verifySignature(SECRET, ts, sign(ts, body + " "), body, now), /ลายเซ็น/);
+  await assert.rejects(verifySignature(SECRET, String(now - 301), sign(String(now - 301), body), body, now), /เวลา/);
+  await assert.rejects(verifySignature(undefined, ts, sign(ts, body), body, now), (e: { status?: number }) => e.status === 503);
+  await assert.rejects(verifySignature("short", ts, sign(ts, body), body, now), (e: { status?: number }) => e.status === 503);
+  assert.throws(() => parsePayload({ upsert: [{ card_id: "1", post_id: "bad id!" }] }), /post_id/);
+  assert.throws(() => parsePayload({ upsert: [{ card_id: "1", post_id: "1", published_date: "30/11/2026" }] }), /YYYY-MM-DD/);
+  assert.equal(postKey("1234_5678"), "5678"); assert.equal(postKey("5678"), "5678");
+});
+await t("NAYOO sync: เพิ่ม · อัปเดต · เอาออก · ตารางแสดงเฉพาะเดือนที่ลง + จับคู่สถิติด้วย Post ID", async () => {
+  fresh();
+  await applyPayload(parsePayload({ upsert: [{ card_id: "c1", card_code: "CT-0001", post_id: "111_222", title: "รีวิวเหล็ก", published_date: "2026-11-30" }, { card_id: "c2", card_code: "CT-0002", post_id: "333", title: "เดือนก่อน", published_date: "2026-10-15" }] }));
+  await applyPayload(parsePayload({ upsert: [{ card_id: "c1", card_code: "CT-0001", post_id: "111_222", title: "รีวิวเหล็กกล่อง", published_date: "2026-11-30" }] }));
+  const rows = await nayooPostsIn("2026-11-01", "2026-11-30", [{ id: "111|222", permalink: "https://fb.com/p/222", views: 50, engagement: 7, linkClicks: 2 }]);
+  assert.equal(rows.length, 1); assert.equal(rows[0].title, "รีวิวเหล็กกล่อง"); assert.equal(rows[0].views, 50); assert.equal(rows[0].permalink, "https://fb.com/p/222");
+  const oct = await nayooPostsIn("2026-10-01", "2026-10-31", []);
+  assert.equal(oct[0].views, null, "ยังไม่มีสถิติ = ว่าง"); assert.equal(oct[0].permalink, "https://www.facebook.com/333");
+  await applyPayload(parsePayload({ remove: [{ card_id: "c2", post_id: "333" }] }));
+  assert.equal((await nayooPostsIn("2026-10-01", "2026-10-31", [])).length, 0);
+});
+await t("NAYOO sync API: ไม่มีลายเซ็น = 401 · ลายเซ็นถูก = บันทึก + Audit", async () => {
+  fresh(); process.env.NAYOO_SYNC_SECRET = SECRET;
+  const body = JSON.stringify({ upsert: [{ card_id: "c9", card_code: "CT-0009", post_id: "999", title: "API", published_date: "2026-11-30" }], remove: [] });
+  const bad = await nayooPOST(new Request("https://x/api/integrations/nayoo-posts", { method: "POST", body }));
+  assert.equal(bad.status, 401);
+  const ts = String(Math.floor(Date.now() / 1000));
+  const ok = await nayooPOST(new Request("https://x/api/integrations/nayoo-posts", { method: "POST", body, headers: { "x-nayoo-timestamp": ts, "x-nayoo-signature": sign(ts, body) } }));
+  assert.equal(ok.status, 200); assert.deepEqual(await ok.json(), { ok: true, upserted: 1, removed: 0 });
+  assert.equal((await all("SELECT * FROM nayoo_posts")).length, 1);
+  assert.equal((await all("SELECT * FROM audit_log WHERE action = 'nayoo_posts_sync'")).length, 1);
+  delete process.env.NAYOO_SYNC_SECRET;
 });
 
 console.log(`\nผ่าน ${pass} รายการ`);
